@@ -5,13 +5,17 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Policy;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class PolicySubmissionController extends Controller
 {
-    public function submit(int $id): JsonResponse
+    public function submit(Request $request, int $id): JsonResponse
     {
-        $policy = DB::transaction(function () use ($id) {
+        $validated = $request->validate(['scenario' => ['sometimes', 'required', 'in:SUCCESS,TEMPORARY_FAILURE']]);
+        $scenario = $validated['scenario'] ?? 'SUCCESS';
+
+        $policy = DB::transaction(function () use ($id, $scenario) {
             $policy = Policy::whereKey($id)->lockForUpdate()->firstOrFail();
 
             if (in_array($policy->status, [
@@ -28,8 +32,6 @@ class PolicySubmissionController extends Controller
 
             $previousStatus = $policy->status;
             $policy->attempt_count++;
-
-            $scenario = request()->input('scenario', 'SUCCESS');
 
             if ($scenario === 'TEMPORARY_FAILURE') {
                 $policy->status = 'FAILED';

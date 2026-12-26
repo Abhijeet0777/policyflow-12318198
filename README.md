@@ -62,3 +62,7 @@ cp .env.example .env
 php artisan key:generate
 php artisan migrate
 php artisan serve
+
+
+### Local demonstration only
+The mock policy endpoints are not authenticated production insurance APIs. Use synthetic customer details only. Add authentication, access control, callback signature verification, and applicable data-handling protections before any production deployment.
