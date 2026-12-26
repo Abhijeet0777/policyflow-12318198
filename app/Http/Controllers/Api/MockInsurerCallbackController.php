@@ -28,7 +28,12 @@ class MockInsurerCallbackController extends Controller
 
             $previousStatus = $policy->status;
 
-            if ($policy->status === 'ISSUED') {
+            // The policy lock serializes callbacks. Recognize an event even after a retry.
+            $alreadyProcessed = $policy->stateHistory()
+                ->where('metadata->event_id', $data['event_id'])
+                ->exists();
+
+            if ($alreadyProcessed || $policy->status === 'ISSUED') {
                 return ['policy' => $policy, 'duplicate' => true];
             }
 

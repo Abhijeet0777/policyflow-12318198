@@ -77,4 +77,26 @@ class PolicyWorkflowTest extends TestCase
 
         $this->assertDatabaseCount('policy_state_histories', 1);
     }
+
+    public function test_invalid_submission_scenario_does_not_change_policy(): void
+    {
+        $policy = Policy::create([...$this->policyPayload(), 'premium' => '24.00', 'status' => 'RECEIVED', 'attempt_count' => 0]);
+        $this->postJson("/api/policy-requests/{$policy->id}/submit", ['scenario' => 'INVALID'])
+            ->assertUnprocessable()->assertJsonValidationErrors('scenario');
+        $this->assertSame('RECEIVED', $policy->fresh()->status);
+        $this->assertSame(0, $policy->fresh()->attempt_count);
+    }
+
+    public function test_failed_callback_replay_does_not_revert_a_retried_submission(): void
+    {
+        $policy = Policy::create([...$this->policyPayload(), 'premium' => '24.00', 'status' => 'SUBMITTED',
+            'provider_reference' => 'MOCK-RETRY', 'attempt_count' => 1]);
+        $event = ['provider_reference' => 'MOCK-RETRY', 'event_id' => 'FAIL-1', 'event' => 'FAILED'];
+        $this->postJson('/api/mock-insurer/callback', $event)->assertOk()->assertJsonPath('data.status', 'FAILED');
+        $this->postJson("/api/policy-requests/{$policy->id}/submit", ['scenario' => 'SUCCESS'])
+            ->assertOk()->assertJsonPath('data.status', 'SUBMITTED');
+        $this->postJson('/api/mock-insurer/callback', $event)->assertOk()
+            ->assertJsonPath('duplicate', true)->assertJsonPath('data.status', 'SUBMITTED');
+        $this->assertDatabaseCount('policy_state_histories', 2);
+    }
 }
